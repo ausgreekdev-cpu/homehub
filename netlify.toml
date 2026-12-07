@@ -1,6 +1,6 @@
 [build]
   base = "apps/web"
-  command = "cd ../.. && pnpm install && node scripts/check-env.mjs && pnpm --filter @homehub/web build"
+  command = "cd ../.. && rm -rf apps/mobile/.netlify && pnpm install && node scripts/check-env.mjs && pnpm --filter @homehub/web build"
   publish = ".next"
 
 [build.environment]

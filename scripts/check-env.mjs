@@ -11,14 +11,25 @@
  */
 const target = (process.argv.find((a) => a.startsWith('--target=')) || '--target=web').split('=')[1];
 
+function isValidHttpUrl(v) {
+  try {
+    const u = new URL(v.trim());
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 const WEB_REQUIRED = [
   {
     name: 'NEXT_PUBLIC_SUPABASE_URL',
-    validate: (v) => /^https?:\/\/.+/.test(v),
-    hint: 'https://<project-ref>.supabase.co',
+    normalize: (v) => v.trim(),
+    validate: (v) => isValidHttpUrl(v),
+    hint: 'https://<project-ref>.supabase.co (no quotes, no trailing spaces)',
   },
   {
     name: 'NEXT_PUBLIC_SUPABASE_ANON_KEY',
+    normalize: (v) => v.trim(),
     validate: (v) => v.length > 0,
     hint: 'the anon/publishable key from your Supabase project',
   },
@@ -27,11 +38,13 @@ const WEB_REQUIRED = [
 const MOBILE_REQUIRED = [
   {
     name: 'EXPO_PUBLIC_SUPABASE_URL',
-    validate: (v) => /^https?:\/\/.+/.test(v),
-    hint: 'https://<project-ref>.supabase.co',
+    normalize: (v) => v.trim(),
+    validate: (v) => isValidHttpUrl(v),
+    hint: 'https://<project-ref>.supabase.co (no quotes, no trailing spaces)',
   },
   {
     name: 'EXPO_PUBLIC_SUPABASE_ANON_KEY',
+    normalize: (v) => v.trim(),
     validate: (v) => v.length > 0,
     hint: 'the anon/publishable key from your Supabase project',
   },
@@ -53,17 +66,38 @@ let ok = true;
 console.log(`Checking ${target} environment variables...`);
 
 for (const r of required) {
-  const v = process.env[r.name];
-  if (!v) {
+  const raw = process.env[r.name];
+  if (!raw) {
     console.error(`❌ Missing required env var: ${r.name} (expected: ${r.hint})`);
     ok = false;
     continue;
   }
+  const v = r.normalize ? r.normalize(raw) : raw;
   if (r.validate && !r.validate(v)) {
-    console.error(`❌ Invalid ${r.name}: "${v}" (expected: ${r.hint})`);
+    console.error(`❌ Invalid ${r.name}: "${raw}" (expected: ${r.hint})`);
     ok = false;
   } else {
-    console.log(`   ✅ ${r.name}`);
+    if (v !== raw) console.warn(`   ⚠️  ${r.name} has surrounding whitespace; trim it in your env settings.`);
+    // Show a safe preview for URL vars to help debug "Invalid supabaseUrl" issues.
+    if (r.name.includes('URL')) {
+      console.log(`   ✅ ${r.name} = ${v}`);
+    } else {
+      console.log(`   ✅ ${r.name} (len=${v.length})`);
+    }
+  }
+}
+
+// Also sanity-check SUPABASE_URL if it's set (some code paths fall back to it).
+if (isWeb) {
+  const extraUrl = process.env.SUPABASE_URL;
+  if (extraUrl) {
+    const t = extraUrl.trim();
+    if (!isValidHttpUrl(t)) {
+      console.error(`❌ Invalid SUPABASE_URL: "${extraUrl}" (expected https://<project-ref>.supabase.co)`);
+      ok = false;
+    } else {
+      console.log(`   ✅ SUPABASE_URL = ${t}`);
+    }
   }
 }
 

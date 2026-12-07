@@ -18,15 +18,40 @@ function isPublic(pathname: string) {
   return false;
 }
 
+function readEnv(name: string): string | undefined {
+  const v = process.env[name];
+  if (typeof v !== 'string') return undefined;
+  const trimmed = v.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const u = new URL(value);
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 export async function middleware(request: NextRequest) {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
+  const url = readEnv('NEXT_PUBLIC_SUPABASE_URL') || readEnv('SUPABASE_URL');
+  const key = readEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY') || readEnv('SUPABASE_PUBLISHABLE_KEY');
   if (!url || !key) {
     console.error(
       'Missing Supabase environment variables (NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY). ' +
         'See docs/deploy.md.',
     );
     return new NextResponse('Configuration error: missing Supabase environment variables.', { status: 503 });
+  }
+  if (!isValidHttpUrl(url)) {
+    console.error(
+      `Invalid Supabase URL env (NEXT_PUBLIC_SUPABASE_URL/SUPABASE_URL). Expected https://<project-ref>.supabase.co; got ${JSON.stringify(url.slice(0, 30))}...`,
+    );
+    return new NextResponse(
+      'Configuration error: NEXT_PUBLIC_SUPABASE_URL must be a full https://<project-ref>.supabase.co URL (no quotes/spaces). Fix the env var and redeploy with a clean build.',
+      { status: 503 },
+    );
   }
   let response = NextResponse.next({ request });
   const supabase = createServerClient(url, key, {
