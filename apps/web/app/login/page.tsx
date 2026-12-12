@@ -16,9 +16,22 @@ export default function LoginPage() {
     setError(null);
     const supabase = createClient();
     const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      setLoading(false);
+      setError(error.message);
+      return;
+    }
+    // Completing an invite carried over from signup (see signup page).
+    const inviteToken = new URLSearchParams(window.location.search).get('invite');
+    if (inviteToken) {
+      const { error: rpcError } = await supabase.rpc('accept_property_invite', { invite_token: inviteToken });
+      setLoading(false);
+      if (rpcError) setError(rpcError.message);
+      else router.push('/dashboard');
+      return;
+    }
     setLoading(false);
-    if (error) setError(error.message);
-    else router.push('/dashboard');
+    router.push('/dashboard');
   }
 
   return (

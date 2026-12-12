@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
 
@@ -12,18 +12,44 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
 
+  // Coming from an invite link (/signup?invite=...&email=...): prefill email.
+  useEffect(() => {
+    const paramEmail = new URLSearchParams(window.location.search).get('email');
+    if (paramEmail) setEmail(paramEmail);
+  }, []);
+
   async function handleSubmit(e: React.FormEvent) {
     const supabase = createClient();
     e.preventDefault();
     setLoading(true);
     setError(null);
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email, password,
       options: { data: { display_name: displayName, default_role: role } },
     });
+    if (error) {
+      setLoading(false);
+      setError(error.message);
+      return;
+    }
+    // Invite acceptance: needs an authenticated session whose email matches
+    // the invite. If email confirmation is required, the session arrives
+    // after confirmation + sign-in, and /login completes acceptance.
+    const inviteToken = new URLSearchParams(window.location.search).get('invite');
+    if (inviteToken && data.session) {
+      const { error: rpcError } = await supabase.rpc('accept_property_invite', { invite_token: inviteToken });
+      setLoading(false);
+      if (rpcError) setError(rpcError.message);
+      else router.push('/dashboard');
+      return;
+    }
     setLoading(false);
-    if (error) setError(error.message);
-    else router.push('/dashboard');
+    if (inviteToken) {
+      setError('Account created. Confirm your email if asked, then sign in — your invite will be accepted automatically.');
+      router.push(`/login?invite=${encodeURIComponent(inviteToken)}`);
+    } else {
+      router.push('/dashboard');
+    }
   }
 
   return (

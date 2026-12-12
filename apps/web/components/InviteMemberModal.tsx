@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState } from 'react'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
 import { createClient } from '@/lib/supabase/client'
 
@@ -8,24 +8,26 @@ export function InviteMemberModal({ propertyId, onClose }: { propertyId: string;
   const [email, setEmail] = useState('')
   const [role, setRole] = useState('tenant')
   const [loading, setLoading] = useState(false)
+  const [inviteLink, setInviteLink] = useState<string | null>(null)
   const containerRef = useFocusTrap(true)
 
   async function invite() {
     setLoading(true)
+    setInviteLink(null)
     const supabase = createClient()
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) { setLoading(false); return }
-    
-    const { error } = await supabase.from('invites').insert({
-      property_id: propertyId,
-      email,
-      role,
-      invited_by: user.id,
-      status: 'pending',
+    // The invite-member Edge Function enforces landlord/agent membership,
+    // validates the role, and mints the single-use token.
+    const { data, error } = await supabase.functions.invoke('invite-member', {
+      body: { property_id: propertyId, email, role },
     })
-    
-    if (error) { alert(error.message) } else { alert('Invite sent (demo)'); onClose() }
     setLoading(false)
+    if (error) { alert(error.message); return }
+    const token = (data as { invite?: { token?: string } })?.invite?.token
+    if (token) {
+      setInviteLink(`${window.location.origin}/signup?invite=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`)
+    } else {
+      alert('Invite created.')
+    }
   }
 
   return (
@@ -49,9 +51,15 @@ export function InviteMemberModal({ propertyId, onClose }: { propertyId: string;
           <option value="contractor">Contractor</option>
           <option value="landlord">Landlord</option>
         </select>
+        {inviteLink ? (
+          <div className="mb-4">
+            <label htmlFor="invite-link" className="text-sm font-medium block mb-1">Share this invite link (valid 7 days)</label>
+            <input id="invite-link" readOnly value={inviteLink} className="w-full border rounded p-2 text-sm" onFocus={(e) => e.target.select()} />
+          </div>
+        ) : null}
         <div className="flex gap-2">
           <button onClick={invite} disabled={loading || !email} className="flex-1 bg-slate-900 text-white rounded p-2 disabled:opacity-50">
-            {loading ? 'Sending...' : 'Send Invite'}
+            {loading ? 'Creating...' : 'Create Invite'}
           </button>
           <button onClick={onClose} className="flex-1 border rounded p-2">Cancel</button>
         </div>

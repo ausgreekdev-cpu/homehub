@@ -15,6 +15,7 @@ const LazyImageUpload = createLazyComponent(() => import('@/components/ImageUplo
 import { calculateDepreciation } from '@/lib/depreciation';
 import { getNextOccurrence } from '@/lib/rrule';
 import { VirtualizedList } from '@/components/VirtualizedList';
+import { InviteMemberModal } from '@/components/InviteMemberModal';
 
 function ItemPhoto({ path }: { path: string }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -269,7 +270,7 @@ function InventoryTab({ propertyId }: { propertyId: string }) {
     setScanning(true);
     try {
       const supabase = createClient();
-      const path = `scans/${crypto.randomUUID()}-${file.name}`;
+      const path = `${propertyId}/scans/${crypto.randomUUID()}-${file.name}`;
       await supabase.storage.from('inventory').upload(path, file);
       const { data: scan } = await supabase.from('inventory_scans').insert({ property_id: propertyId, storage_path: path }).select().single() as { data: any };
       await supabase.functions.invoke('scan-inventory', { body: { scanId: scan.id } });
@@ -748,6 +749,7 @@ function MessagesTab({ propertyId }: { propertyId: string }) {
 }
 
 function TenancyTab({ propertyId }: { propertyId: string }) {
+  const [showInvite, setShowInvite] = useState(false);
   const [leases, setLeases] = useState<any[]>([]);
   const [reports, setReports] = useState<any[]>([]);
   const [selectedReport, setSelectedReport] = useState<string | null>(null);
@@ -820,8 +822,12 @@ function TenancyTab({ propertyId }: { propertyId: string }) {
 
   return (
     <div className="space-y-6">
+      {showInvite && <InviteMemberModal propertyId={propertyId} onClose={() => setShowInvite(false)} />}
       <section>
-        <h2 className="font-semibold mb-2">Leases</h2>
+        <div className="flex items-center justify-between mb-2">
+          <h2 className="font-semibold">Leases</h2>
+          <button onClick={() => setShowInvite(true)} className="border rounded px-3 py-1 text-sm" aria-label="Invite a member to this property">Invite member</button>
+        </div>
         <form onSubmit={createLease} className="flex flex-wrap gap-2 mb-3">
           <input className="border rounded p-2" placeholder="Tenant user UUID" value={tenantId} onChange={(e) => setTenantId(e.target.value)} required />
           <input className="border rounded p-2" type="date" value={start} onChange={(e) => setStart(e.target.value)} required />
@@ -914,7 +920,7 @@ function TenancyTab({ propertyId }: { propertyId: string }) {
                       <input type="file" accept="image/*" className="hidden" onChange={async (e) => {
                         const f = e.target.files?.[0]; if (!f) return;
                         const supabase = createClient();
-                        const path = `condition/${selectedReport}/${it.id}/${crypto.randomUUID()}-${f.name}`;
+                        const path = `${propertyId}/condition/${selectedReport}/${it.id}/${crypto.randomUUID()}-${f.name}`;
                         const { error: upErr } = await supabase.storage.from('condition-reports').upload(path, f);
                         if (upErr) { alert(upErr.message); return; }
                         const newPaths = [...(it.photo_paths ?? []), path];
