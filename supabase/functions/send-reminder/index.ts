@@ -33,7 +33,7 @@ export default {
           type: 'reminder',
           title: subject,
           body,
-          read: false,
+          read_at: null,
         })
 
       if (notifError) throw notifError

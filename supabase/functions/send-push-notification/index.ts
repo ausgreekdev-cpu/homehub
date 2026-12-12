@@ -53,7 +53,7 @@ export default {
         type: 'push',
         title,
         body: body || '',
-        read: false,
+        read_at: null,
       })
 
       return new Response(JSON.stringify({ success: true, sent: tokens.length, result }), {

@@ -39,7 +39,7 @@ export default {
         type: 'announcement',
         title,
         body: content,
-        read: false,
+        read_at: null,
       })
     }
 

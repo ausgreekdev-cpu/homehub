@@ -69,6 +69,8 @@ CREATE POLICY "landlords manage bank accounts" ON bank_accounts FOR ALL USING (
 );
 
 CREATE POLICY "users manage xero connections" ON xero_connections FOR ALL USING (user_id = auth.uid());
-CREATE POLICY "admins view integration events" ON integration_events FOR SELECT USING (
-  EXISTS (SELECT 1 FROM profiles p WHERE p.id = auth.uid() AND p.role = 'admin')
-);
+-- integration_events intentionally has NO policy: RLS is enabled above, so
+-- only the service role (webhook handlers) can read/write the idempotency
+-- log. (The original "admins view" policy referenced profiles.role, a
+-- column that does not exist — profiles use default_role, which has no
+-- 'admin' value — and failed to apply against a real database.)
