@@ -1,6 +1,7 @@
 'use client'
 
 import { useParams } from 'next/navigation'
+import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { createLazyComponent } from '@/components/LazyLoad'
@@ -52,7 +53,7 @@ export default function InspectionDetailPage() {
 
   return (
     <main className="p-8 max-w-6xl mx-auto">
-      <a href="/inspections" className="text-sm text-slate-600 underline" aria-label="Back to inspections list">← Back to inspections</a>
+      <Link href="/inspections" className="text-sm text-slate-600 underline" aria-label="Back to inspections list">← Back to inspections</Link>
       <h1 className="text-2xl font-bold mt-2 mb-2">
         {inspection?.type?.replace('_', ' ')} Inspection
       </h1>

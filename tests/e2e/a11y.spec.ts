@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
+// NOTE: no authenticated fixture exists in this suite, so protected pages
+// below redirect to /login and effectively re-audit the login page. Real
+// authenticated-page audits require a seeded test user + storageState.
 const PAGES_TO_AUDIT = [
   '/',
   '/login',

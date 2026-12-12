@@ -24,7 +24,8 @@
 1. `supabase link --project-ref <ref>`
 2. `supabase db push` (apply migrations in `supabase/migrations/`)
 3. `supabase functions deploy` (deploy all functions in `supabase/functions/`)
-4. Set secrets: `supabase secrets set OPENAI_API_KEY=... STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... PLAID_CLIENT_ID=... PLAID_SECRET=... RESEND_API_KEY=...`
+4. Set secrets: `supabase secrets set OPENAI_API_KEY=... STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... PLAID_CLIENT_ID=... PLAID_SECRET=... RESEND_API_KEY=... CRON_SECRET=...`
+   - `CRON_SECRET` is required by the internal/cron Edge Functions (`send-reminder`, `warranty-check`): callers must send it as `Authorization: Bearer <CRON_SECRET>` (or `x-cron-secret`); the service-role key is also accepted. Without either, those functions return 401.
 5. Create/configure storage buckets as needed (`inventory`, `receipts`, `documents`, `condition-reports`) and verify RLS policies.
 6. Auth: set Site URL and Redirect URLs to your production domain(s) and mobile deep links (`homehub://`).
 7. Stripe webhook: point to `https://<project-ref>.supabase.co/functions/v1/stripe-webhook`.
@@ -44,7 +45,7 @@
 - [ ] Cron/schedulers for reminders/warranty/arrears as needed
 
 ## Phase 17 status (code)
-- [x] Netlify/Vercel config, env examples, Node 20
+- [x] Netlify config (canonical; the stray root `vercel.json` was removed), env examples, Node 22
 - [x] Next.js upgraded to patched version (CVE fix)
 - [x] Lockfile fixed for mobile workspace
 - [x] `/api/health` endpoint
@@ -106,7 +107,7 @@ All integrations are implemented with **live mode when configured** and safe stu
 ### Apply migration & deploy
 ```bash
 supabase db push
-supabase functions deploy stripe-connect-onboard stripe-connect-webhook create-payout stripe-webhook exchange-plaid-token request-screening send-for-signature export-xero process-autopay
+supabase functions deploy
 supabase secrets set STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... PLAID_CLIENT_ID=... PLAID_SECRET=... XERO_CLIENT_ID=... XERO_CLIENT_SECRET=...
 ```
 
@@ -136,6 +137,8 @@ The test suite (`tests/rls.test.ts`) creates test users (landlord + 2 tenants), 
 - Non-member cannot read bank_accounts or xero_connections
 - Tenant cannot insert into arrears
 - All test data is cleaned up after tests
+
+The same suite also runs in CI (`.github/workflows/ci.yml`) against a local Supabase stack started with `supabase start`, so RLS regressions fail the build. Note the CI step still needs a successful first runner execution to confirm the `supabase status -o env` plumbing on GitHub's runners.
 
 ### Manual RLS spot-checks (Supabase SQL editor)
 ```sql

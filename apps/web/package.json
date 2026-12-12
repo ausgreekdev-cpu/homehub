@@ -4,14 +4,15 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000",
-    "build": "node scripts/check-env.mjs && next build",
+    "build": "node ../../scripts/check-env.mjs && next build",
     "start": "next start -p 3000",
-    "lint": "next lint",
+    "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "check-env": "node scripts/check-env.mjs"
+    "check-env": "node ../../scripts/check-env.mjs"
   },
   "dependencies": {
     "@homehub/shared": "workspace:*",
+    "@sentry/nextjs": "^8.55.0",
     "@stripe/react-stripe-js": "^7.0.1",
     "@stripe/stripe-js": "^10.2.0",
     "@supabase/ssr": "^0.5.2",
@@ -22,28 +23,30 @@
     "clsx": "^2.1.1",
     "idb": "^8.0.4",
     "lucide-react": "^0.460.0",
-    "next": "15.1.9",
+    "next": "15.5.29",
     "next-pwa": "^5.6.0",
-    "react": "19.0.0-rc-66855b96-20241106",
-    "react-dom": "19.0.0-rc-66855b96-20241106",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
     "react-plaid-link": "^5.0.0",
+    "react-window": "^1.8.10",
     "tailwind-merge": "^2.5.4",
     "zod": "^3.23.8",
-    "zustand": "^5.0.0",
-    "@sentry/nextjs": "^8.55.0",
-    "react-window": "^1.8.10"
+    "zustand": "^5.0.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.10.0",
+    "@eslint/eslintrc": "^3",
+    "@next/bundle-analyzer": "^15.5.29",
     "@playwright/test": "^1.64.1",
     "@types/node": "^20",
-    "@types/react": "^18",
-    "@types/react-dom": "^18",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "@types/react-window": "^1.8.8",
     "autoprefixer": "^10.4.20",
+    "eslint": "^9.39.1",
+    "eslint-config-next": "15.5.29",
     "postcss": "^8.4.47",
     "tailwindcss": "^3.4.14",
-    "typescript": "5.6.3",
-    "@types/react-window": "^1.8.8",
-    "@next/bundle-analyzer": "^15.1.9",
-    "@axe-core/playwright": "^4.10.0"
+    "typescript": "5.6.3"
   }
 }

@@ -46,7 +46,7 @@ export default function ConnectStripePage() {
           {loading ? 'Connecting...' : 'Connect with Stripe'}
         </button>
         <p className="text-xs text-slate-500 text-center">
-          You'll be redirected to Stripe to complete onboarding
+          You&apos;ll be redirected to Stripe to complete onboarding
         </p>
       </div>
     </main>

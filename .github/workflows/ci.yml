@@ -9,6 +9,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -21,9 +22,33 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @homehub/shared typecheck
       - run: pnpm --filter @homehub/shared test
+      # RLS suite needs a real Supabase: boot the local stack (migrations in
+      # supabase/migrations are applied by `supabase start`) and run it
+      # explicitly. Without env vars tests/rls.test.ts skips itself, so the
+      # plain `pnpm test` below only covers the env-free suites
+      # (tests/internalAuth.test.ts) in this job.
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Start local Supabase
+        run: supabase start
+      - name: RLS isolation tests (local Supabase)
+        run: |
+          eval "$(supabase status -o env | sed -n 's/^\(API_URL\|ANON_KEY\|SERVICE_ROLE_KEY\)=/LOCAL_\1=/p')"
+          SUPABASE_URL="$LOCAL_API_URL" SUPABASE_ANON_KEY="$LOCAL_ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$LOCAL_SERVICE_ROLE_KEY" pnpm exec vitest run tests/rls.test.ts
       - run: pnpm test
       - run: pnpm --filter @homehub/web typecheck
+      - run: pnpm --filter @homehub/mobile typecheck
+      - run: pnpm --filter @homehub/web lint
       - run: pnpm --filter @homehub/web build
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.x
+      # Type-check all Edge Functions (catches catch-block/typing regressions
+      # that deploys don't). Runs last: deno's node_modules live under
+      # supabase/functions/ (see supabase/functions/deno.json), isolated from
+      # the pnpm workspace, but keep it after the web build anyway.
+      - uses: denoland/setup-deno@v2
+      - name: Deno check Edge Functions
+        working-directory: supabase/functions
+        run: deno check */index.ts

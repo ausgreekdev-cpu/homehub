@@ -9,8 +9,12 @@ supabase/.temp/
 
 # build artifacts
 *.tsbuildinfo
-public/sw.js
-public/workbox-*.js
+**/public/sw.js
+**/public/workbox-*.js
+**/public/fallback-*.js
+supabase/functions/node_modules/
+test-results/
+playwright-report/
 
 # Local Netlify folder
 .netlify
