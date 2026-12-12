@@ -26,7 +26,12 @@
     "plugins": [
       "expo-router",
       "expo-notifications",
-      "@stripe/stripe-react-native"
+      [
+        "@stripe/stripe-react-native",
+        {
+          "merchantIdentifier": "merchant.app.homehub"
+        }
+      ]
     ],
     "notification": {
       "icon": "./assets/notification-icon.png",

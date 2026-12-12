@@ -5,7 +5,8 @@ import { supabase } from '../lib/supabase';
 // Configure notification handler
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowAlert: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
     shouldPlaySound: true,
     shouldSetBadge: true,
   }),
@@ -52,6 +53,6 @@ export function addResponseListener(callback: (response: Notifications.Notificat
 export async function scheduleLocalNotification(title: string, body: string, seconds: number = 1) {
   await Notifications.scheduleNotificationAsync({
     content: { title, body, sound: true },
-    trigger: { seconds },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds },
   });
 }
