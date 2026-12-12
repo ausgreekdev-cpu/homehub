@@ -106,3 +106,9 @@ verify_jwt = false
 [functions.apply-late-fees]
 enabled = true
 verify_jwt = false
+
+# Public apply flow uses @supabase/server auth:'publishable' (apikey header,
+# no user JWT to verify at the gateway).
+[functions.submit-application]
+enabled = true
+verify_jwt = false

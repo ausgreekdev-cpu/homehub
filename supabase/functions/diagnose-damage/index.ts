@@ -1,23 +1,25 @@
-import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { withSupabase } from 'npm:@supabase/server@1'
 import OpenAI from 'https://esm.sh/openai@4';
 import { corsHeaders } from '../_shared/cors.ts';
-import { authorizeProperty } from '../_shared/propertyAuth.ts';
+import { requirePropertyRole } from '../_shared/propertyAuth.ts';
 import { ALL_ROLES } from '../_shared/roles.ts';
 
 const PROMPT = `You are a property maintenance triage assistant. Analyze the image/video description of a repair issue and return ONLY JSON: {"severity":"emergency"|"urgent"|"routine"|"cosmetic","tradeCategory":"plumbing"|"electrical"|"hvac"|"carpentry"|"painting"|"cleaning"|"pest_control"|"locksmith"|"appliance"|"general"|"other","costMinCents":number,"costMaxCents":number,"safetyFlags":[string],"summary":string}. Emergency = safety risk or major water/gas/electrical hazard. No prose.`;
 
-serve(async (req) => {
+export default {
+  fetch: withSupabase({ auth: 'user' }, async (req, ctx) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
     const { ticketId, imageUrl } = await req.json();
     if (!ticketId) throw new Error('ticketId required');
-    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY'))!);
+    const supabase = ctx.supabaseAdmin;
 
     const { data: ticket } = await supabase.from('maintenance_tickets').select('property_id').eq('id', ticketId).single();
     if (!ticket) throw new Error('ticket not found');
-    const authz = await authorizeProperty(req, ticket.property_id, ALL_ROLES);
-    if ('response' in authz) return authz.response;
+    const userId = ctx.userClaims?.id;
+    if (!userId) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    const forbidden = await requirePropertyRole(ctx.supabaseAdmin, userId, ticket.property_id, ALL_ROLES);
+    if (forbidden) return forbidden;
 
     const openai = new OpenAI({ apiKey: Deno.env.get('OPENAI_API_KEY')! });
     const userContent: any[] = [{ type: 'text', text: 'Diagnose this maintenance issue.' }];
@@ -50,4 +52,5 @@ serve(async (req) => {
   } catch (e) {
     return new Response(JSON.stringify({ error: String(e) }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
   }
-});
+}),
+};

@@ -1,18 +1,17 @@
-import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { withSupabase } from 'npm:@supabase/server@1'
 import { corsHeaders } from '../_shared/cors.ts'
 
-serve(async (req) => {
+// Public apply flow: anonymous applicants present the publishable key.
+// (verify_jwt=false in config.toml — there is no user JWT to verify.)
+export default {
+  fetch: withSupabase({ auth: 'publishable' }, async (req, ctx) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
   }
 
   try {
     const body = await req.json()
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? ''
-    )
+    const supabase = ctx.supabaseAdmin
 
     const { data, error } = await supabase
       .from('applications')
@@ -43,4 +42,5 @@ serve(async (req) => {
       status: 400,
     })
   }
-})
+  }),
+}

@@ -1,10 +1,10 @@
-import { serve } from 'https://deno.land/std@0.224.0/http/server.ts'
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { withSupabase } from 'npm:@supabase/server@1'
 import { corsHeaders } from '../_shared/cors.ts'
-import { authenticateRequest, authorizeProperty } from '../_shared/propertyAuth.ts'
+import { requirePropertyRole } from '../_shared/propertyAuth.ts'
 import { MANAGER_ROLES } from '../_shared/roles.ts'
 
-serve(async (req) => {
+export default {
+  fetch: withSupabase({ auth: 'user' }, async (req, ctx) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
   try {
@@ -14,12 +14,11 @@ serve(async (req) => {
     // Bank accounts are always owned by the authenticated caller; a
     // body-supplied user_id is ignored. Property-scoped linking requires
     // landlord/agent membership of that property.
-    const authn = await authenticateRequest(req)
-    if ('response' in authn) return authn.response
-    const user_id = authn.userId
+    const user_id = ctx.userClaims?.id
+    if (!user_id) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     if (property_id) {
-      const authz = await authorizeProperty(req, property_id, MANAGER_ROLES)
-      if ('response' in authz) return authz.response
+      const forbidden = await requirePropertyRole(ctx.supabaseAdmin, user_id, property_id, MANAGER_ROLES)
+      if (forbidden) return forbidden
     }
 
     const clientId = Deno.env.get('PLAID_CLIENT_ID')
@@ -27,10 +26,7 @@ serve(async (req) => {
     const env = Deno.env.get('PLAID_ENV') || 'sandbox'
     const base = env === 'production' ? 'https://production.plaid.com' : env === 'development' ? 'https://development.plaid.com' : 'https://sandbox.plaid.com'
 
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? ''
-    )
+    const supabase = ctx.supabaseAdmin
 
     // If Plaid not configured, keep dev stub behavior
     if (!clientId || !secret) {
@@ -72,4 +68,5 @@ serve(async (req) => {
   } catch (error: any) {
     return new Response(JSON.stringify({ error: error.message || String(error) }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 })
   }
-})
+  }),
+}

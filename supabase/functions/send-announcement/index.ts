@@ -1,10 +1,10 @@
-import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { withSupabase } from 'npm:@supabase/server@1'
 import { corsHeaders } from '../_shared/cors.ts'
-import { authorizeProperty } from '../_shared/propertyAuth.ts'
+import { requirePropertyRole } from '../_shared/propertyAuth.ts'
 import { MANAGER_ROLES } from '../_shared/roles.ts'
 
-serve(async (req) => {
+export default {
+  fetch: withSupabase({ auth: 'user' }, async (req, ctx) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
   }
@@ -17,13 +17,12 @@ serve(async (req) => {
         status: 400,
       })
     }
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? ''
-    )
-    const authz = await authorizeProperty(req, propertyId, MANAGER_ROLES)
-    if ('response' in authz) return authz.response
-    const sentBy = authz.userId
+    const supabase = ctx.supabaseAdmin;
+    const userId = ctx.userClaims?.id;
+    if (!userId) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    const forbidden = await requirePropertyRole(ctx.supabaseAdmin, userId, propertyId, MANAGER_ROLES);
+    if (forbidden) return forbidden;
+    const sentBy = userId
 
     // Get all members of the property
     const { data: members } = await supabase
@@ -99,4 +98,5 @@ serve(async (req) => {
       status: 400,
     })
   }
-})
+}),
+}

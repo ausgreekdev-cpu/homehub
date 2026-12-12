@@ -1,12 +1,12 @@
-import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { withSupabase } from 'npm:@supabase/server@1'
 import OpenAI from 'https://esm.sh/openai@4';
 import { corsHeaders } from '../_shared/cors.ts';
 import { INVENTORY_SCAN_PROMPT } from '../_shared/prompts.ts';
-import { authorizeProperty } from '../_shared/propertyAuth.ts';
+import { requirePropertyRole } from '../_shared/propertyAuth.ts';
 import { RESIDENT_ROLES } from '../_shared/roles.ts';
 
-serve(async (req) => {
+export default {
+  fetch: withSupabase({ auth: 'user' }, async (req, ctx) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
   let scanId: string | undefined;
@@ -15,17 +15,16 @@ serve(async (req) => {
     scanId = body?.scanId;
     if (!scanId) throw new Error('scanId required');
 
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL')!,
-      (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY'))!,
-    );
+    const supabase = ctx.supabaseAdmin;
 
     const { data: scan, error: scanErr } = await supabase
       .from('inventory_scans').select('*').eq('id', scanId).single();
     if (scanErr || !scan) throw new Error('scan not found');
 
-    const authz = await authorizeProperty(req, scan.property_id, RESIDENT_ROLES);
-    if ('response' in authz) return authz.response;
+    const userId = ctx.userClaims?.id;
+    if (!userId) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    const forbidden = await requirePropertyRole(ctx.supabaseAdmin, userId, scan.property_id, RESIDENT_ROLES);
+    if (forbidden) return forbidden;
 
     await supabase.from('inventory_scans').update({ status: 'processing' }).eq('id', scanId);
 
@@ -65,10 +64,7 @@ serve(async (req) => {
   } catch (e) {
     try {
       if (scanId) {
-        const supabase = createClient(
-          Deno.env.get('SUPABASE_URL')!,
-          (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY'))!,
-        );
+        const supabase = ctx.supabaseAdmin;
         await supabase.from('inventory_scans').update({
           status: 'failed',
           result: { error: String(e) },
@@ -79,4 +75,5 @@ serve(async (req) => {
       status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   }
-});
+}),
+};

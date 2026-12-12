@@ -1,16 +1,15 @@
-import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
+import { withSupabase } from 'npm:@supabase/server@1';
 import { corsHeaders } from '../_shared/cors.ts';
-import { authenticateRequest } from '../_shared/propertyAuth.ts';
 
-serve(async (req) => {
+export default {
+  fetch: withSupabase({ auth: 'user' }, async (req, ctx) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
     // The Plaid client_user_id is always the authenticated caller; any
     // userId in the body is ignored (it previously let callers mint link
     // tokens for arbitrary users).
-    const authn = await authenticateRequest(req);
-    if ('response' in authn) return authn.response;
-    const userId = authn.userId;
+    const userId = ctx.userClaims?.id;
+    if (!userId) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     const env = Deno.env.get('PLAID_ENV') ?? 'sandbox';
     const base = env === 'production' ? 'https://production.plaid.com' : env === 'development' ? 'https://development.plaid.com' : 'https://sandbox.plaid.com';
 
@@ -35,4 +34,5 @@ serve(async (req) => {
   } catch (e) {
     return new Response(JSON.stringify({ error: String(e) }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
   }
-});
+  }),
+};

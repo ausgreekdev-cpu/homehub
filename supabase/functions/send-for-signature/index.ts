@@ -1,4 +1,4 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { withSupabase } from 'npm:@supabase/server@1'
 import { corsHeaders } from '../_shared/cors.ts'
 
 async function getDocuSignAccessToken() {
@@ -10,24 +10,23 @@ async function getDocuSignAccessToken() {
   return null
 }
 
-Deno.serve(async (req) => {
+export default {
+  fetch: withSupabase({ auth: 'user' }, async (req, ctx) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
   try {
-    const authHeader = req.headers.get('Authorization')
-    const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? '', { global: { headers: authHeader ? { Authorization: authHeader } : {} } })
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+    const userId = ctx.userClaims?.id
+    if (!userId) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 
     const { leaseId, signers = [], documentBase64, documentName = 'Lease Agreement', emailSubject = 'Please sign your lease' } = await req.json()
     if (!leaseId) throw new Error('leaseId required')
 
-    const admin = createClient(Deno.env.get('SUPABASE_URL') ?? '', (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? '')
+    const admin = ctx.supabaseAdmin
 
     // Verify access via lease -> property membership if possible
     const { data: lease } = await admin.from('leases').select('id, property_id').eq('id', leaseId).maybeSingle()
     if (lease?.property_id) {
-      const { data: mem } = await admin.from('property_memberships').select('role').eq('property_id', lease.property_id).eq('user_id', user.id).maybeSingle()
+      const { data: mem } = await admin.from('property_memberships').select('role').eq('property_id', lease.property_id).eq('user_id', userId).maybeSingle()
       if (!mem || !['landlord', 'agent', 'tenant'].includes(mem.role)) return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     }
 
@@ -81,4 +80,5 @@ Deno.serve(async (req) => {
   } catch (error: any) {
     return new Response(JSON.stringify({ error: error.message || String(error) }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 })
   }
-})
+  }),
+}

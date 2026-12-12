@@ -1,26 +1,25 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { withSupabase } from 'npm:@supabase/server@1'
 import { corsHeaders } from '../_shared/cors.ts'
 
-Deno.serve(async (req) => {
+export default {
+  fetch: withSupabase({ auth: 'user' }, async (req, ctx) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
   try {
-    const authHeader = req.headers.get('Authorization')
-    const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? '', { global: { headers: authHeader ? { Authorization: authHeader } : {} } })
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+    const userId = ctx.userClaims?.id
+    if (!userId) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 
     const { applicationId, provider = 'smartmove' } = await req.json()
     if (!applicationId) throw new Error('applicationId required')
 
-    const admin = createClient(Deno.env.get('SUPABASE_URL') ?? '', (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? '')
+    const admin = ctx.supabaseAdmin
 
     // Load application + verify landlord/agent access
     const { data: app } = await admin.from('applications').select('id, listing_id, first_name, last_name, email, phone').eq('id', applicationId).maybeSingle()
     if (!app) throw new Error('Application not found')
     const { data: listing } = await admin.from('listings').select('property_id').eq('id', app.listing_id).maybeSingle()
     if (listing?.property_id) {
-      const { data: mem } = await admin.from('property_memberships').select('role').eq('property_id', listing.property_id).eq('user_id', user.id).maybeSingle()
+      const { data: mem } = await admin.from('property_memberships').select('role').eq('property_id', listing.property_id).eq('user_id', userId).maybeSingle()
       if (!mem || !['landlord', 'agent'].includes(mem.role)) return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     }
 
@@ -72,4 +71,5 @@ Deno.serve(async (req) => {
   } catch (error: any) {
     return new Response(JSON.stringify({ error: error.message || String(error) }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 })
   }
-})
+  }),
+}

@@ -1,19 +1,18 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { withSupabase } from 'npm:@supabase/server@1'
 import { corsHeaders } from '../_shared/cors.ts'
 
-Deno.serve(async (req) => {
+export default {
+  fetch: withSupabase({ auth: 'user' }, async (req, ctx) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
   try {
-    const authHeader = req.headers.get('Authorization')
-    const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? '', { global: { headers: authHeader ? { Authorization: authHeader } : {} } })
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+    const userId = ctx.userClaims?.id
+    if (!userId) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 
     const { propertyId, stripeAccountId, amountCents, currency = 'aud', description, metadata } = await req.json()
     if (!amountCents || amountCents < 1) throw new Error('amountCents required')
 
-    const admin = createClient(Deno.env.get('SUPABASE_URL') ?? '', (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? '')
+    const admin = ctx.supabaseAdmin
     let destination = stripeAccountId
     if (!destination && propertyId) {
       const { data: acct } = await admin.from('stripe_accounts').select('stripe_account_id, charges_enabled, payouts_enabled').eq('property_id', propertyId).maybeSingle()
@@ -26,7 +25,7 @@ Deno.serve(async (req) => {
 
     // Authz: must be landlord/agent for property if propertyId provided
     if (propertyId) {
-      const { data: membership } = await admin.from('property_memberships').select('role').eq('property_id', propertyId).eq('user_id', user.id).maybeSingle()
+      const { data: membership } = await admin.from('property_memberships').select('role').eq('property_id', propertyId).eq('user_id', userId).maybeSingle()
       if (!membership || !['landlord', 'agent'].includes(membership.role)) return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     }
 
@@ -64,4 +63,5 @@ Deno.serve(async (req) => {
   } catch (error: any) {
     return new Response(JSON.stringify({ error: error.message || String(error) }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 })
   }
-})
+  }),
+}

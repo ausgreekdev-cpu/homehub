@@ -1,25 +1,27 @@
-import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { withSupabase } from 'npm:@supabase/server@1'
 import OpenAI from 'https://esm.sh/openai@4';
 import { corsHeaders } from '../_shared/cors.ts';
-import { authorizeProperty } from '../_shared/propertyAuth.ts';
+import { requirePropertyRole } from '../_shared/propertyAuth.ts';
 import { ALL_ROLES } from '../_shared/roles.ts';
 
 const PROMPT = `You are a property condition assessor. You receive move-in and move-out photos for the same areas. For each area/item, decide whether the change is "wear_and_tear" (normal aging), "damage" (beyond normal wear, tenant-liable), or "ok" (no meaningful change). Return ONLY JSON: {"items":[{"area":string,"item":string,"flag":"wear_and_tear"|"damage"|"ok","reason":string}]}. No prose.`;
 
-serve(async (req) => {
+export default {
+  fetch: withSupabase({ auth: 'user' }, async (req, ctx) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
     const { moveInReportId, moveOutReportId } = await req.json();
     if (!moveInReportId || !moveOutReportId) throw new Error('both report ids required');
-    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY'))!);
+    const supabase = ctx.supabaseAdmin;
 
     const { data: inReport } = await supabase.from('condition_reports').select('*, condition_report_items(*)').eq('id', moveInReportId).single();
     const { data: outReport } = await supabase.from('condition_reports').select('*, condition_report_items(*)').eq('id', moveOutReportId).single();
     if (!inReport || !outReport) throw new Error('report not found');
     if (inReport.property_id !== outReport.property_id) throw new Error('reports belong to different properties');
-    const authz = await authorizeProperty(req, inReport.property_id, ALL_ROLES);
-    if ('response' in authz) return authz.response;
+    const userId = ctx.userClaims?.id;
+    if (!userId) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    const forbidden = await requirePropertyRole(ctx.supabaseAdmin, userId, inReport.property_id, ALL_ROLES);
+    if (forbidden) return forbidden;
 
     // collect photo urls
     const inItems = inReport.condition_report_items ?? [];
@@ -48,4 +50,5 @@ serve(async (req) => {
   } catch (e) {
     return new Response(JSON.stringify({ error: String(e) }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
   }
-});
+}),
+};

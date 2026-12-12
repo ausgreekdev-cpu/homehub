@@ -1,10 +1,10 @@
-import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { withSupabase } from 'npm:@supabase/server@1'
 import { corsHeaders } from '../_shared/cors.ts'
-import { authorizeProperty } from '../_shared/propertyAuth.ts'
+import { requirePropertyRole } from '../_shared/propertyAuth.ts'
 import { MANAGER_ROLES } from '../_shared/roles.ts'
 
-serve(async (req) => {
+export default {
+  fetch: withSupabase({ auth: 'user' }, async (req, ctx) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
   }
@@ -12,10 +12,7 @@ serve(async (req) => {
   try {
     const { leaseId } = await req.json()
     
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? ''
-    )
+    const supabase = ctx.supabaseAdmin;
 
     const { data: lease } = await supabase
       .from('leases')
@@ -23,8 +20,10 @@ serve(async (req) => {
       .eq('id', leaseId)
       .single()
 
-    const authz = await authorizeProperty(req, lease?.property_id, MANAGER_ROLES)
-    if ('response' in authz) return authz.response
+    const userId = ctx.userClaims?.id;
+    if (!userId) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    const forbidden = await requirePropertyRole(ctx.supabaseAdmin, userId, lease?.property_id, MANAGER_ROLES);
+    if (forbidden) return forbidden;
 
     // In production, generate PDF with pdf-lib
     const pdfContent = `LEASE AGREEMENT\n\nProperty: ${lease?.properties?.name}\nTenant: ...\nStart: ${lease?.start_date}\nEnd: ${lease?.end_date}\nRent: $${(lease?.rent_cents || 0) / 100}/month`
@@ -39,4 +38,5 @@ serve(async (req) => {
       status: 400,
     })
   }
-})
+}),
+}

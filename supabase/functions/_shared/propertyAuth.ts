@@ -53,6 +53,38 @@ export async function authenticateRequest(
   return { userId: user.id, admin };
 }
 
+/**
+ * Require membership of `propertyId` with an allowed role for an already
+ * verified user id (e.g. from @supabase/server ctx.userClaims in
+ * auth:'user' mode — no extra auth round-trip). Returns a 400/403 Response
+ * to return directly, or null when authorized.
+ */
+// Structural minimum: callers pass either this module's esm.sh-typed admin
+// client or @supabase/server's ctx.supabaseAdmin (npm-typed) — the two
+// SupabaseClient class types are nominally incompatible (protected
+// members), so type the parameter by the surface actually used.
+// deno-lint-ignore no-explicit-any
+type AdminLike = { from: (table: string) => any };
+
+export async function requirePropertyRole(
+  admin: AdminLike,
+  userId: string,
+  propertyId: string | null | undefined,
+  allowedRoles: readonly string[],
+): Promise<Response | null> {
+  if (!propertyId) return jsonError(400, 'propertyId required');
+  const { data: membership } = await admin
+    .from('property_memberships')
+    .select('role')
+    .eq('property_id', propertyId)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (!isRoleAllowed(membership?.role, allowedRoles)) {
+    return jsonError(403, 'Forbidden');
+  }
+  return null;
+}
+
 /** Authenticate + require membership of `propertyId` with an allowed role. */
 export async function authorizeProperty(
   req: Request,

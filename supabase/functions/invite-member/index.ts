@@ -1,10 +1,10 @@
-import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { withSupabase } from 'npm:@supabase/server@1'
 import { corsHeaders } from '../_shared/cors.ts'
-import { authorizeProperty } from '../_shared/propertyAuth.ts'
+import { requirePropertyRole } from '../_shared/propertyAuth.ts'
 import { ALL_ROLES, MANAGER_ROLES, isRoleAllowed } from '../_shared/roles.ts'
 
-serve(async (req) => {
+export default {
+  fetch: withSupabase({ auth: 'user' }, async (req, ctx) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
   }
@@ -12,10 +12,7 @@ serve(async (req) => {
   try {
     const { property_id, email, role } = await req.json()
     
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? ''
-    )
+    const supabase = ctx.supabaseAdmin;
 
     if (!property_id || !email || !isRoleAllowed(role, ALL_ROLES)) {
       return new Response(JSON.stringify({ error: 'property_id, email and a valid role are required' }), {
@@ -23,8 +20,10 @@ serve(async (req) => {
         status: 400,
       })
     }
-    const authz = await authorizeProperty(req, property_id, MANAGER_ROLES)
-    if ('response' in authz) return authz.response
+    const userId = ctx.userClaims?.id;
+    if (!userId) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    const forbidden = await requirePropertyRole(ctx.supabaseAdmin, userId, property_id, MANAGER_ROLES);
+    if (forbidden) return forbidden;
 
     const token = crypto.randomUUID()
     const { data, error } = await supabase
@@ -34,7 +33,7 @@ serve(async (req) => {
         email,
         role,
         token,
-        invited_by: authz.userId,
+        invited_by: userId,
         status: 'pending',
       })
       .select()
@@ -52,4 +51,5 @@ serve(async (req) => {
       status: 400,
     })
   }
-})
+}),
+}
