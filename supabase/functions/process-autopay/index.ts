@@ -1,15 +1,23 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { corsHeaders } from '../_shared/cors.ts'
+import { authorizeSystemJob } from '../_shared/propertyAuth.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
+  // System job: internal-secret callers process everything; a landlord/agent
+  // session (autopay page button) is scoped to their managed properties.
+  const job = await authorizeSystemJob(req)
+  if ('response' in job) return job.response
+
   try {
-    const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '')
+    const supabase = job.admin
     const stripeKey = Deno.env.get('STRIPE_SECRET_KEY')
     if (!stripeKey) throw new Error('STRIPE_SECRET_KEY not configured')
 
-    const { data: autopays } = await supabase.from('autopay_settings').select('*').eq('enabled', true)
+    let autopayQuery = supabase.from('autopay_settings').select('*').eq('enabled', true)
+    if (job.scope === 'properties') autopayQuery = autopayQuery.in('property_id', job.propertyIds)
+    const { data: autopays } = await autopayQuery
     let processed = 0
     let failed = 0
     const details: any[] = []
@@ -43,7 +51,7 @@ Deno.serve(async (req) => {
         })
         const pi = await res.json()
         if (res.ok && (pi.status === 'succeeded' || pi.status === 'processing')) {
-          await supabase.from('payments').insert({ split_id: split.id, amount_cents: due, provider: 'stripe', provider_ref: pi.id, status: pi.status === 'succeeded' ? 'succeeded' : 'pending' })
+          await supabase.from('payments').insert({ split_id: split.id, payer_id: ap.user_id, amount_cents: due, provider: 'stripe', provider_ref: pi.id, status: pi.status === 'succeeded' ? 'succeeded' : 'pending' })
           if (pi.status === 'succeeded') {
             await supabase.from('expense_splits').update({ status: 'paid', paid_cents: split.share_cents, paid_at: new Date().toISOString() }).eq('id', split.id)
           }

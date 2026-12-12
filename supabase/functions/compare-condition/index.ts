@@ -2,6 +2,8 @@ import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import OpenAI from 'https://esm.sh/openai@4';
 import { corsHeaders } from '../_shared/cors.ts';
+import { authorizeProperty } from '../_shared/propertyAuth.ts';
+import { ALL_ROLES } from '../_shared/roles.ts';
 
 const PROMPT = `You are a property condition assessor. You receive move-in and move-out photos for the same areas. For each area/item, decide whether the change is "wear_and_tear" (normal aging), "damage" (beyond normal wear, tenant-liable), or "ok" (no meaningful change). Return ONLY JSON: {"items":[{"area":string,"item":string,"flag":"wear_and_tear"|"damage"|"ok","reason":string}]}. No prose.`;
 
@@ -15,6 +17,9 @@ serve(async (req) => {
     const { data: inReport } = await supabase.from('condition_reports').select('*, condition_report_items(*)').eq('id', moveInReportId).single();
     const { data: outReport } = await supabase.from('condition_reports').select('*, condition_report_items(*)').eq('id', moveOutReportId).single();
     if (!inReport || !outReport) throw new Error('report not found');
+    if (inReport.property_id !== outReport.property_id) throw new Error('reports belong to different properties');
+    const authz = await authorizeProperty(req, inReport.property_id, ALL_ROLES);
+    if ('response' in authz) return authz.response;
 
     // collect photo urls
     const inItems = inReport.condition_report_items ?? [];

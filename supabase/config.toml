@@ -63,6 +63,16 @@ verify_jwt = true
 enabled = true
 verify_jwt = false
 
+# Stripe cannot present a Supabase JWT; the function verifies the Stripe
+# signature in code instead (same pattern as stripe-webhook above).
+[functions.stripe-connect-webhook]
+enabled = true
+verify_jwt = false
+
+# verify_jwt stays false because cron callers present a shared secret rather
+# than a project JWT; both functions require CRON_SECRET (or the service-role
+# key) as a Bearer/x-cron-secret header and fail closed without it. See
+# _shared/internalAuth.ts.
 [functions.send-reminder]
 enabled = true
 verify_jwt = false
@@ -76,5 +86,21 @@ enabled = true
 verify_jwt = true
 
 [functions.warranty-check]
+enabled = true
+verify_jwt = false
+
+# Same internal-auth pattern as send-reminder/warranty-check (in-function
+# CRON_SECRET/service-role check, fail closed). process-autopay and
+# apply-late-fees additionally accept a landlord/agent session scoped to
+# their managed properties (see _shared/propertyAuth.ts authorizeSystemJob).
+[functions.send-push-notification]
+enabled = true
+verify_jwt = false
+
+[functions.process-autopay]
+enabled = true
+verify_jwt = false
+
+[functions.apply-late-fees]
 enabled = true
 verify_jwt = false

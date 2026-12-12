@@ -1,12 +1,16 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
+import { authenticateRequest } from '../_shared/propertyAuth.ts';
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
-    const { userId } = await req.json();
-    if (!userId) throw new Error('userId required');
+    // The Plaid client_user_id is always the authenticated caller; any
+    // userId in the body is ignored (it previously let callers mint link
+    // tokens for arbitrary users).
+    const authn = await authenticateRequest(req);
+    if ('response' in authn) return authn.response;
+    const userId = authn.userId;
     const env = Deno.env.get('PLAID_ENV') ?? 'sandbox';
     const base = env === 'production' ? 'https://production.plaid.com' : env === 'development' ? 'https://development.plaid.com' : 'https://sandbox.plaid.com';
 

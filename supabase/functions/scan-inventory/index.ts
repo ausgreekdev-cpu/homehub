@@ -3,6 +3,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import OpenAI from 'https://esm.sh/openai@4';
 import { corsHeaders } from '../_shared/cors.ts';
 import { INVENTORY_SCAN_PROMPT } from '../_shared/prompts.ts';
+import { authorizeProperty } from '../_shared/propertyAuth.ts';
+import { RESIDENT_ROLES } from '../_shared/roles.ts';
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -21,6 +23,9 @@ serve(async (req) => {
     const { data: scan, error: scanErr } = await supabase
       .from('inventory_scans').select('*').eq('id', scanId).single();
     if (scanErr || !scan) throw new Error('scan not found');
+
+    const authz = await authorizeProperty(req, scan.property_id, RESIDENT_ROLES);
+    if ('response' in authz) return authz.response;
 
     await supabase.from('inventory_scans').update({ status: 'processing' }).eq('id', scanId);
 

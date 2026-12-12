@@ -1,8 +1,18 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { corsHeaders } from '../_shared/cors.ts'
+import { isInternalAuthorized, unauthorizedResponse } from '../_shared/internalAuth.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+
+  // Internal-only: arbitrary pushes to any user must not be callable by
+  // ordinary authenticated users. Require CRON_SECRET / service-role bearer.
+  if (!isInternalAuthorized(req, {
+    cronSecret: Deno.env.get('CRON_SECRET'),
+    serviceRoleKey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),
+  })) {
+    return unauthorizedResponse(corsHeaders)
+  }
 
   try {
     const { userId, title, body, data } = await req.json()

@@ -1,17 +1,20 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { corsHeaders } from '../_shared/cors.ts'
+import { authorizeSystemJob } from '../_shared/propertyAuth.ts'
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
   }
 
+  // System job: internal-secret callers process everything; a landlord/agent
+  // session (arrears page button) is scoped to their managed properties.
+  const job = await authorizeSystemJob(req)
+  if ('response' in job) return job.response
+
   try {
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-    )
+    const supabase = job.admin
 
     const { data: overdueSplits } = await supabase
       .from('expense_splits')
@@ -21,6 +24,7 @@ serve(async (req) => {
 
     let applied = 0
     for (const split of overdueSplits || []) {
+      if (job.scope === 'properties' && !job.propertyIds.includes(split.expenses?.property_id)) continue
       const { data: rule } = await supabase
         .from('late_fee_rules')
         .select('*')
@@ -51,7 +55,7 @@ serve(async (req) => {
       status: 200,
     })
   } catch (error) {
-    return new Response(JSON.stringify({ error: error.message }), {
+    return new Response(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 400,
     })

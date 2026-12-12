@@ -1,5 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { corsHeaders } from '../_shared/cors.ts'
+import { authorizeProperty } from '../_shared/propertyAuth.ts'
+import { MANAGER_ROLES } from '../_shared/roles.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
@@ -7,6 +9,8 @@ Deno.serve(async (req) => {
   try {
     const { propertyId, mode = 'csv' } = await req.json()
     const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '')
+    const authz = await authorizeProperty(req, propertyId, MANAGER_ROLES)
+    if ('response' in authz) return authz.response
 
     if (mode === 'api') {
       // API sync is handled by the web app route /api/xero/sync (uses OAuth tokens stored in xero_connections).

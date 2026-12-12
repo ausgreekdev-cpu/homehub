@@ -2,6 +2,8 @@ import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { PDFDocument, StandardFonts, rgb } from 'https://esm.sh/pdf-lib@1.17.1';
 import { corsHeaders } from '../_shared/cors.ts';
+import { authorizeProperty } from '../_shared/propertyAuth.ts';
+import { RESIDENT_ROLES } from '../_shared/roles.ts';
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -9,6 +11,8 @@ serve(async (req) => {
     const { propertyId } = await req.json();
     if (!propertyId) throw new Error('propertyId required');
     const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const authz = await authorizeProperty(req, propertyId, RESIDENT_ROLES);
+    if ('response' in authz) return authz.response;
 
     const { data: property } = await supabase.from('properties').select('name,address').eq('id', propertyId).single();
     const { data: items } = await supabase.from('inventory_items').select('*').eq('property_id', propertyId).is('deleted_at', null);
@@ -62,7 +66,7 @@ serve(async (req) => {
     draw(`Items: ${(items ?? []).length}`, 50, 10);
 
     const pdfBytes = await doc.save();
-    return new Response(pdfBytes, {
+    return new Response(pdfBytes as unknown as BodyInit, {
       headers: { ...corsHeaders, 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="homehub-claim.pdf"' },
     });
   } catch (e) {

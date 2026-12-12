@@ -1,6 +1,8 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { corsHeaders } from '../_shared/cors.ts'
+import { authorizeProperty } from '../_shared/propertyAuth.ts'
+import { MANAGER_ROLES } from '../_shared/roles.ts'
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -21,6 +23,9 @@ serve(async (req) => {
       .eq('id', leaseId)
       .single()
 
+    const authz = await authorizeProperty(req, lease?.property_id, MANAGER_ROLES)
+    if ('response' in authz) return authz.response
+
     // In production, generate PDF with pdf-lib
     const pdfContent = `LEASE AGREEMENT\n\nProperty: ${lease?.properties?.name}\nTenant: ...\nStart: ${lease?.start_date}\nEnd: ${lease?.end_date}\nRent: $${(lease?.rent_cents || 0) / 100}/month`
 
@@ -29,7 +34,7 @@ serve(async (req) => {
       status: 200,
     })
   } catch (error) {
-    return new Response(JSON.stringify({ error: error.message }), {
+    return new Response(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 400,
     })
