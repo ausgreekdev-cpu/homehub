@@ -15,14 +15,14 @@ Deno.serve(async (req) => {
 
   try {
     const authHeader = req.headers.get('Authorization')
-    const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', { global: { headers: authHeader ? { Authorization: authHeader } : {} } })
+    const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? '', { global: { headers: authHeader ? { Authorization: authHeader } : {} } })
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 
     const { leaseId, signers = [], documentBase64, documentName = 'Lease Agreement', emailSubject = 'Please sign your lease' } = await req.json()
     if (!leaseId) throw new Error('leaseId required')
 
-    const admin = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '')
+    const admin = createClient(Deno.env.get('SUPABASE_URL') ?? '', (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? '')
 
     // Verify access via lease -> property membership if possible
     const { data: lease } = await admin.from('leases').select('id, property_id').eq('id', leaseId).maybeSingle()

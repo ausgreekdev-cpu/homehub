@@ -12,7 +12,7 @@ serve(async (req) => {
   try {
     const { expenseId } = await req.json();
     if (!expenseId) throw new Error('expenseId required');
-    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY'))!);
     const { data: exp } = await supabase.from('expenses').select('*').eq('id', expenseId).single();
     if (!exp?.receipt_storage_path) throw new Error('no receipt attached');
     const authz = await authorizeProperty(req, exp.property_id, RESIDENT_ROLES);

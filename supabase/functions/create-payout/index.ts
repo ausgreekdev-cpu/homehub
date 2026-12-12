@@ -6,14 +6,14 @@ Deno.serve(async (req) => {
 
   try {
     const authHeader = req.headers.get('Authorization')
-    const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', { global: { headers: authHeader ? { Authorization: authHeader } : {} } })
+    const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? '', { global: { headers: authHeader ? { Authorization: authHeader } : {} } })
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 
     const { propertyId, stripeAccountId, amountCents, currency = 'aud', description, metadata } = await req.json()
     if (!amountCents || amountCents < 1) throw new Error('amountCents required')
 
-    const admin = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '')
+    const admin = createClient(Deno.env.get('SUPABASE_URL') ?? '', (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? '')
     let destination = stripeAccountId
     if (!destination && propertyId) {
       const { data: acct } = await admin.from('stripe_accounts').select('stripe_account_id, charges_enabled, payouts_enabled').eq('property_id', propertyId).maybeSingle()

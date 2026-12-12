@@ -10,7 +10,7 @@ serve(async (req) => {
   try {
     const { propertyId } = await req.json();
     if (!propertyId) throw new Error('propertyId required');
-    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY'))!);
     const authz = await authorizeProperty(req, propertyId, RESIDENT_ROLES);
     if ('response' in authz) return authz.response;
 

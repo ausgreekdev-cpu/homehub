@@ -1,12 +1,15 @@
 import Stripe from 'npm:stripe@17'
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { withSupabase } from 'npm:@supabase/server@1'
 import { corsHeaders } from '../_shared/cors.ts'
 
 // Pinned webhook API version; the installed stripe package's types only
 // accept its own latest literal, hence the cast.
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') || '', { apiVersion: '2024-06-20' as never })
 
-Deno.serve(async (req) => {
+// Stripe cannot send Supabase credentials: auth 'none' at the gate
+// (verify_jwt=false in config.toml), signature verified in-handler below.
+export default {
+  fetch: withSupabase({ auth: 'none' }, async (req, ctx) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
   try {
@@ -23,7 +26,7 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Missing webhook signature configuration' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     }
 
-    const admin = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '')
+    const admin = ctx.supabaseAdmin
 
     // Idempotency
     if (event.id) {
@@ -59,4 +62,5 @@ Deno.serve(async (req) => {
     console.error('stripe-connect-webhook error', error)
     return new Response(JSON.stringify({ error: error.message || String(error) }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
   }
-})
+  }),
+}

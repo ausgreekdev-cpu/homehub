@@ -23,7 +23,7 @@ import { isRoleAllowed, MANAGER_ROLES } from './roles.ts';
 export function adminClient(): SupabaseClient {
   return createClient(
     Deno.env.get('SUPABASE_URL') ?? '',
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+    (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? '',
   );
 }
 
@@ -45,7 +45,7 @@ export async function authenticateRequest(
   const admin = adminClient();
   const userClient = createClient(
     Deno.env.get('SUPABASE_URL') ?? '',
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+    (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? '',
     { global: { headers: authHeader ? { Authorization: authHeader } : {} } },
   );
   const { data: { user } } = await userClient.auth.getUser();
@@ -90,7 +90,7 @@ export async function authorizeSystemJob(
   if (
     isInternalAuthorized(req, {
       cronSecret: Deno.env.get('CRON_SECRET'),
-      serviceRoleKey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),
+      serviceRoleKey: (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')),
     })
   ) {
     return { scope: 'all', admin: adminClient() };

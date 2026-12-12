@@ -25,10 +25,25 @@
 2. `supabase db push` (apply migrations in `supabase/migrations/`)
 3. `supabase functions deploy` (deploy all functions in `supabase/functions/`)
 4. Set secrets: `supabase secrets set OPENAI_API_KEY=... STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... PLAID_CLIENT_ID=... PLAID_SECRET=... RESEND_API_KEY=... CRON_SECRET=...`
-   - `CRON_SECRET` is required by the internal/cron Edge Functions (`send-reminder`, `warranty-check`): callers must send it as `Authorization: Bearer <CRON_SECRET>` (or `x-cron-secret`); the service-role key is also accepted. Without either, those functions return 401.
+   - `CRON_SECRET` is still accepted by the dual-mode system jobs (`process-autopay`, `apply-late-fees`) as `Authorization: Bearer <CRON_SECRET>` (or `x-cron-secret`); the secret/service-role key is also accepted there. Without a valid credential those functions return 401/403.
+   - `send-reminder`, `warranty-check`, and `send-push-notification` now use `@supabase/server` `auth: 'secret'`: callers (cron/pg_net/other functions) must send the project's **default secret key** (`sb_secret_...`, Dashboard → Settings → API Keys) in the `apikey` header. No `CRON_SECRET` needed for those three.
 5. Create/configure storage buckets as needed (`inventory`, `receipts`, `documents`, `condition-reports`) and verify RLS policies.
 6. Auth: set Site URL and Redirect URLs to your production domain(s) and mobile deep links (`homehub://`).
 7. Stripe webhook: point to `https://<project-ref>.supabase.co/functions/v1/stripe-webhook`.
+
+### `@supabase/server` environment variables
+Edge Functions get these injected automatically (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEYS`, `SUPABASE_SECRET_KEYS`, `SUPABASE_JWKS`); nothing to configure there. For the Node web server (Netlify) and local runs, set:
+
+```
+SUPABASE_URL=https://<project-ref>.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+SUPABASE_SECRET_KEY=sb_secret_...
+SUPABASE_JWKS_URL=https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json
+```
+
+The web app accepts these names as alternatives to the legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_ROLE_KEY` (see `scripts/check-env.mjs`), **but** the browser bundle only inlines `NEXT_PUBLIC_*` variables — so on Netlify set `NEXT_PUBLIC_SUPABASE_ANON_KEY` to the same publishable-key value as well. Never commit real key values; `.env.example` contains placeholders only.
+
+Functions migrated to `@supabase/server` so far: the two Stripe webhooks (`auth: 'none'` + in-handler signature verification) and the three internal functions (`auth: 'secret'`). The remaining user-called functions still use the secured legacy pattern (`_shared/propertyAuth.ts` + `auth.getUser()`), which accepts both legacy HS256 and new JWKS-signed tokens. Before flipping them to `auth: 'user'`, verify the project issues JWKS-signed tokens: decode a fresh session access token and confirm header `alg` is `ES256` (or `RS256`) with a `kid` matching the JWKS endpoint above (Dashboard → Auth → Signing Keys shows the migration state). `@supabase/server` user mode rejects legacy HS256 tokens outright.
 
 ## Mobile (Expo) - Phase 17 foundation
 - Location: `apps/mobile` (Expo Router, Supabase auth + data fetch for core tabs).

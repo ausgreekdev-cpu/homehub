@@ -8,7 +8,7 @@ Deno.serve(async (req) => {
 
   try {
     const { propertyId, mode = 'csv' } = await req.json()
-    const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '')
+    const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? '')
     const authz = await authorizeProperty(req, propertyId, MANAGER_ROLES)
     if ('response' in authz) return authz.response
 

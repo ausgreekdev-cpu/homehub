@@ -23,35 +23,41 @@ function isValidHttpUrl(v) {
 const WEB_REQUIRED = [
   {
     name: 'NEXT_PUBLIC_SUPABASE_URL',
+    names: ['NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_URL'],
     normalize: (v) => v.trim(),
     validate: (v) => isValidHttpUrl(v),
     hint: 'https://<project-ref>.supabase.co (no quotes, no trailing spaces)',
   },
   {
     name: 'NEXT_PUBLIC_SUPABASE_ANON_KEY',
+    names: ['NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_PUBLISHABLE_KEY'],
     normalize: (v) => v.trim(),
     validate: (v) => v.length > 0,
-    hint: 'the anon/publishable key from your Supabase project',
+    hint: 'the publishable key (sb_publishable_...) from your Supabase project — set NEXT_PUBLIC_SUPABASE_ANON_KEY to the same value for the browser bundle',
   },
 ];
 
 const MOBILE_REQUIRED = [
   {
     name: 'EXPO_PUBLIC_SUPABASE_URL',
+    names: ['EXPO_PUBLIC_SUPABASE_URL'],
     normalize: (v) => v.trim(),
     validate: (v) => isValidHttpUrl(v),
     hint: 'https://<project-ref>.supabase.co (no quotes, no trailing spaces)',
   },
   {
     name: 'EXPO_PUBLIC_SUPABASE_ANON_KEY',
+    names: ['EXPO_PUBLIC_SUPABASE_ANON_KEY', 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY'],
     normalize: (v) => v.trim(),
     validate: (v) => v.length > 0,
-    hint: 'the anon/publishable key from your Supabase project',
+    hint: 'the publishable key (sb_publishable_...) from your Supabase project',
   },
 ];
 
 const WEB_OPTIONAL = [
   'SUPABASE_SERVICE_ROLE_KEY',
+  'SUPABASE_SECRET_KEY',
+  'SUPABASE_JWKS_URL',
   'NEXT_PUBLIC_APP_URL',
   'NEXT_PUBLIC_SENTRY_DSN',
 ];
@@ -66,7 +72,8 @@ let ok = true;
 console.log(`Checking ${target} environment variables...`);
 
 for (const r of required) {
-  const raw = process.env[r.name];
+  const candidateNames = r.names ?? [r.name];
+  const raw = candidateNames.map((n) => process.env[n]).find((v) => v !== undefined && v !== '');
   if (!raw) {
     console.error(`❌ Missing required env var: ${r.name} (expected: ${r.hint})`);
     ok = false;

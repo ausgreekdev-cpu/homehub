@@ -8,7 +8,7 @@ Deno.serve(async (req) => {
     const authHeader = req.headers.get('Authorization')
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+      (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? '',
       { global: { headers: authHeader ? { Authorization: authHeader } : {} } }
     )
     const { data: { user } } = await supabase.auth.getUser()
@@ -18,7 +18,7 @@ Deno.serve(async (req) => {
     if (!propertyId) throw new Error('propertyId required')
 
     // Verify landlord/agent membership
-    const admin = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '')
+    const admin = createClient(Deno.env.get('SUPABASE_URL') ?? '', (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? '')
     const { data: membership } = await admin.from('property_memberships').select('role').eq('property_id', propertyId).eq('user_id', user.id).maybeSingle()
     if (!membership || !['landlord', 'agent'].includes(membership.role)) {
       return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })

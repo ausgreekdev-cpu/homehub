@@ -12,7 +12,7 @@ serve(async (req) => {
   try {
     const { ticketId, imageUrl } = await req.json();
     if (!ticketId) throw new Error('ticketId required');
-    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY'))!);
 
     const { data: ticket } = await supabase.from('maintenance_tickets').select('property_id').eq('id', ticketId).single();
     if (!ticket) throw new Error('ticket not found');

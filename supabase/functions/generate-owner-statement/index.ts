@@ -13,7 +13,7 @@ serve(async (req) => {
     const { propertyId, ownerId, month } = await req.json()
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+      (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')) ?? ''
     )
     const authz = await authorizeProperty(req, propertyId, MANAGER_ROLES)
     if ('response' in authz) return authz.response

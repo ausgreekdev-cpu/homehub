@@ -12,7 +12,7 @@ serve(async (req) => {
   try {
     const { moveInReportId, moveOutReportId } = await req.json();
     if (!moveInReportId || !moveOutReportId) throw new Error('both report ids required');
-    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY'))!);
 
     const { data: inReport } = await supabase.from('condition_reports').select('*, condition_report_items(*)').eq('id', moveInReportId).single();
     const { data: outReport } = await supabase.from('condition_reports').select('*, condition_report_items(*)').eq('id', moveOutReportId).single();

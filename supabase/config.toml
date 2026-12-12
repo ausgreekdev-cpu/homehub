@@ -69,10 +69,12 @@ verify_jwt = false
 enabled = true
 verify_jwt = false
 
-# verify_jwt stays false because cron callers present a shared secret rather
-# than a project JWT; both functions require CRON_SECRET (or the service-role
-# key) as a Bearer/x-cron-secret header and fail closed without it. See
-# _shared/internalAuth.ts.
+# send-reminder/warranty-check/send-push-notification use @supabase/server
+# auth:'secret' (default secret key in the apikey header). The two system
+# jobs below keep verify_jwt=false because they accept either that secret
+# mode (via authorizeSystemJob's internal check: CRON_SECRET or secret/
+# service-role bearer) or a scoped landlord/agent user session handled
+# in-function. See _shared/internalAuth.ts + _shared/propertyAuth.ts.
 [functions.send-reminder]
 enabled = true
 verify_jwt = false
@@ -89,10 +91,10 @@ verify_jwt = true
 enabled = true
 verify_jwt = false
 
-# Same internal-auth pattern as send-reminder/warranty-check (in-function
-# CRON_SECRET/service-role check, fail closed). process-autopay and
-# apply-late-fees additionally accept a landlord/agent session scoped to
-# their managed properties (see _shared/propertyAuth.ts authorizeSystemJob).
+# send-push-notification: @supabase/server auth:'secret' (see above).
+# process-autopay/apply-late-fees keep in-function dual auth
+# (authorizeSystemJob): internal secret OR landlord/agent session scoped
+# to their managed properties.
 [functions.send-push-notification]
 enabled = true
 verify_jwt = false
