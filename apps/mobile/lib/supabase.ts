@@ -2,8 +2,10 @@ import 'react-native-url-polyfill/auto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
-function readEnv(name: string): string | undefined {
-  const v = process.env[name];
+// NOTE: callers must pass literal `process.env.EXPO_PUBLIC_*` accesses.
+// Expo/Metro only inlines literal env references into the bundle at build
+// time; a dynamic `process.env[name]` lookup is never inlined.
+function readEnv(v: string | undefined): string | undefined {
   if (typeof v !== 'string') return undefined;
   const trimmed = v.trim().replace(/^["']+|["']+$/g, '');
   return trimmed.length > 0 ? trimmed : undefined;
@@ -32,8 +34,8 @@ function requireHttpUrl(name: string, value: string | undefined): string {
   }
 }
 
-const supabaseUrl = requireHttpUrl('EXPO_PUBLIC_SUPABASE_URL', readEnv('EXPO_PUBLIC_SUPABASE_URL'));
-const supabaseAnonKey = readEnv('EXPO_PUBLIC_SUPABASE_ANON_KEY') || readEnv('EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY') || '';
+const supabaseUrl = requireHttpUrl('EXPO_PUBLIC_SUPABASE_URL', readEnv(process.env.EXPO_PUBLIC_SUPABASE_URL));
+const supabaseAnonKey = readEnv(process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY) || readEnv(process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY) || '';
 if (!supabaseAnonKey) {
   throw new Error(
     'Missing EXPO_PUBLIC_SUPABASE_ANON_KEY. ' +

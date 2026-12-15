@@ -103,7 +103,12 @@ if (isWeb) {
   const extraUrl = process.env.SUPABASE_URL;
   if (extraUrl) {
     const t = extraUrl.trim();
-    if (!isValidHttpUrl(t)) {
+    // Netlify CLI masks some env values (e.g. "****************.co") when
+    // injecting them into local `netlify deploy --build` builds. A masked
+    // placeholder is not a real misconfiguration — skip validation.
+    if (t.includes('*')) {
+      console.warn('   ⚠️  SUPABASE_URL is masked in this environment; skipping URL sanity check');
+    } else if (!isValidHttpUrl(t)) {
       console.error(`❌ Invalid SUPABASE_URL: "${extraUrl}" (expected https://<project-ref>.supabase.co)`);
       ok = false;
     } else {

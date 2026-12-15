@@ -1,7 +1,10 @@
 import { createBrowserClient } from '@supabase/ssr';
 
-function readEnv(name: string): string | undefined {
-  const v = process.env[name];
+// NOTE: callers must pass literal `process.env.NEXT_PUBLIC_*` accesses.
+// Next.js only inlines literal env references into the browser bundle at
+// build time; a dynamic `process.env[name]` lookup is never inlined and
+// crashes at runtime with "Missing NEXT_PUBLIC_SUPABASE_URL".
+function readEnv(v: string | undefined): string | undefined {
   if (typeof v !== 'string') return undefined;
   // Strip surrounding whitespace and accidental quotes (common Netlify UI paste issue).
   const trimmed = v.trim().replace(/^["']+|["']+$/g, '');
@@ -39,9 +42,9 @@ function requireHttpUrl(name: string, value: string | undefined): string {
 export function createClient() {
   const url = requireHttpUrl(
     'NEXT_PUBLIC_SUPABASE_URL (or SUPABASE_URL)',
-    readEnv('NEXT_PUBLIC_SUPABASE_URL') || readEnv('SUPABASE_URL'),
+    readEnv(process.env.NEXT_PUBLIC_SUPABASE_URL) || readEnv(process.env.SUPABASE_URL),
   );
-  const key = readEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY') || readEnv('SUPABASE_PUBLISHABLE_KEY');
+  const key = readEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) || readEnv(process.env.SUPABASE_PUBLISHABLE_KEY);
   if (!key) {
     throw new Error(
       'Missing NEXT_PUBLIC_SUPABASE_ANON_KEY (or SUPABASE_PUBLISHABLE_KEY). ' +
