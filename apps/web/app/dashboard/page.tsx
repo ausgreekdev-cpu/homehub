@@ -12,6 +12,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
+  const [geoLoc, setGeoLoc] = useState<{ wkt: string; lat: number; lng: number } | null>(null);
 
   async function load() {
     setLoading(true);
@@ -28,10 +29,25 @@ export default function DashboardPage() {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
-    const { error } = await supabase.from('properties').insert({ name, address, owner_id: user.id });
+    const { error } = await supabase.from('properties').insert({ name, address, owner_id: user.id, ...(geoLoc ? { geo: geoLoc.wkt } : {}) });
     if (error) { alert(error.message); return; }
-    setName(''); setAddress('');
+    setName(''); setAddress(''); setGeoLoc(null);
     load();
+  }
+
+  async function captureGeo() {
+    try {
+      const pos: any = await new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 10000 });
+      });
+      setGeoLoc({
+        wkt: `POINT(${pos.coords.longitude} ${pos.coords.latitude})`,
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+      });
+    } catch {
+      alert('Could not get your location. Check browser permissions and try again.');
+    }
   }
 
   return (
@@ -55,6 +71,8 @@ export default function DashboardPage() {
         <input id="property-name" className="border rounded p-2 flex-1" placeholder="Property name" value={name} onChange={(e) => setName(e.target.value)} required aria-required="true" />
         <label htmlFor="property-address" className="sr-only">Address</label>
         <input id="property-address" className="border rounded p-2 flex-1" placeholder="Address" value={address} onChange={(e) => setAddress(e.target.value)} required aria-required="true" />
+        <button type="button" onClick={captureGeo} className="border rounded px-4" aria-label="Use my current location for this property">Use my location</button>
+        {geoLoc && <span className="text-sm text-slate-600 self-center" aria-live="polite">Location: {geoLoc.lat.toFixed(5)}, {geoLoc.lng.toFixed(5)}</span>}
         <button className="bg-slate-900 text-white rounded px-4" type="submit">Add property</button>
       </form>
 
@@ -65,6 +83,7 @@ export default function DashboardPage() {
               <Link href={`/properties/${p.id}`} className="block">
                 <div className="font-semibold">{p.name}</div>
                 <div className="text-sm text-slate-600">{p.address}</div>
+                {p.geo && (() => { const m = String(p.geo).match(/POINT\(([-\d.]+) ([-\d.]+)\)/); return m ? <div className="text-xs text-slate-500">Location: {m[2]}, {m[1]}</div> : null; })()}
               </Link>
             </li>
           ))}

@@ -84,7 +84,34 @@ export default function PropertyPage() {
 }
 
 function OverviewTab({ propertyId }: { propertyId: string }) {
-  return <p className="text-slate-500">Overview — members, recent activity, and quick actions.</p>;
+  const [property, setProperty] = useState<any>(null);
+  useEffect(() => {
+    (async () => {
+      const supabase = createClient();
+      const { data } = await supabase.from('properties').select('name,address,geo').eq('id', propertyId).single() as { data: any };
+      setProperty(data ?? null);
+    })();
+  }, [propertyId]);
+  const m = property?.geo ? String(property.geo).match(/POINT\(([-\d.]+) ([-\d.]+)\)/) : null;
+  return (
+    <div className="space-y-2">
+      {property && (
+        <div>
+          <h2 className="font-semibold">{property.name}</h2>
+          <p className="text-sm text-slate-600">{property.address}</p>
+          {m && (
+            <p className="text-sm text-slate-600">
+              Location:{' '}
+              <a className="underline" href={`https://www.google.com/maps?q=${m[2]},${m[1]}`} target="_blank" rel="noreferrer">
+                {m[2]}, {m[1]}
+              </a>
+            </p>
+          )}
+        </div>
+      )}
+      <p className="text-slate-500">Overview — members, recent activity, and quick actions.</p>
+    </div>
+  );
 }
 
 function BillsTab({ propertyId }: { propertyId: string }) {
@@ -437,6 +464,8 @@ function MaintenanceTab({ propertyId }: { propertyId: string }) {
   const [tickets, setTickets] = useState<any[]>([]);
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
+  const [geofence, setGeofence] = useState<{ wkt: string; lat: number; lng: number } | null>(null);
+  const [geofenceRadius, setGeofenceRadius] = useState('100');
   const [quoteAmount, setQuoteAmount] = useState<Record<string, string>>({});
   const [invoiceAmount, setInvoiceAmount] = useState<Record<string, string>>({});
   const [search, setSearch] = useState('');
@@ -457,11 +486,12 @@ function MaintenanceTab({ propertyId }: { propertyId: string }) {
     if (!user) return;
     const { data: t, error } = await supabase.from('maintenance_tickets').insert({
       property_id: propertyId, title, description: desc, raised_by: user.id,
+      ...(geofence ? { geofence_center: geofence.wkt, geofence_radius_m: Math.max(10, Math.round(Number(geofenceRadius) || 100)) } : {}),
     }).select().single() as { data: any; error: any };
     if (error) { alert(error.message); return; }
     // trigger AI diagnosis via edge function (fire-and-forget)
     supabase.functions.invoke('diagnose-damage', { body: { ticketId: t.id } }).catch(() => {});
-    setTitle(''); setDesc('');
+    setTitle(''); setDesc(''); setGeofence(null);
     setTickets((prev) => [t, ...prev]);
   }
 
@@ -577,6 +607,28 @@ function MaintenanceTab({ propertyId }: { propertyId: string }) {
       <form onSubmit={add} className="space-y-2 mb-4">
         <input className="w-full border rounded p-2" placeholder="Issue title" value={title} onChange={(e) => setTitle(e.target.value)} required />
         <textarea className="w-full border rounded p-2" placeholder="Description" value={desc} onChange={(e) => setDesc(e.target.value)} />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="border rounded px-3 py-1 text-sm"
+            aria-label="Set contractor geofence at my current location"
+            onClick={async () => {
+              try {
+                const pos: any = await new Promise((resolve, reject) => {
+                  navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 10000 });
+                });
+                setGeofence({ wkt: `POINT(${pos.coords.longitude} ${pos.coords.latitude})`, lat: pos.coords.latitude, lng: pos.coords.longitude });
+              } catch {
+                alert('Could not get your location. Check browser permissions and try again.');
+              }
+            }}
+          >
+            Set geofence at my location
+          </button>
+          {geofence && <span className="text-sm text-slate-600" aria-live="polite">Geofence: {geofence.lat.toFixed(5)}, {geofence.lng.toFixed(5)}</span>}
+          <label className="text-sm text-slate-600" htmlFor="geofence-radius">Radius (m)</label>
+          <input id="geofence-radius" type="number" min="10" step="10" className="border rounded p-1 w-24" value={geofenceRadius} onChange={(e) => setGeofenceRadius(e.target.value)} />
+        </div>
         <button className="bg-slate-900 text-white rounded px-4 py-2">Raise ticket</button>
       </form>
       {filteredTickets.length === 0 ? (
