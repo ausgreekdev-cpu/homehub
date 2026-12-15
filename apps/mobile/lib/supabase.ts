@@ -33,7 +33,7 @@ function requireHttpUrl(name: string, value: string | undefined): string {
 }
 
 const supabaseUrl = requireHttpUrl('EXPO_PUBLIC_SUPABASE_URL', readEnv('EXPO_PUBLIC_SUPABASE_URL'));
-const supabaseAnonKey = readEnv('EXPO_PUBLIC_SUPABASE_ANON_KEY') || '';
+const supabaseAnonKey = readEnv('EXPO_PUBLIC_SUPABASE_ANON_KEY') || readEnv('EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY') || '';
 if (!supabaseAnonKey) {
   throw new Error(
     'Missing EXPO_PUBLIC_SUPABASE_ANON_KEY. ' +

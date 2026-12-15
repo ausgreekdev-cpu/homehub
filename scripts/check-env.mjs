@@ -22,18 +22,22 @@ function isValidHttpUrl(v) {
 
 const WEB_REQUIRED = [
   {
+    // NEXT_PUBLIC_* only, deliberately: Next.js inlines NEXT_PUBLIC_* vars
+    // into the browser bundle at build time. Accepting SUPABASE_URL here
+    // would let a build pass check-env yet ship a client bundle that
+    // crashes at runtime with "Missing NEXT_PUBLIC_SUPABASE_URL".
     name: 'NEXT_PUBLIC_SUPABASE_URL',
-    names: ['NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_URL'],
+    names: ['NEXT_PUBLIC_SUPABASE_URL'],
     normalize: (v) => v.trim(),
     validate: (v) => isValidHttpUrl(v),
-    hint: 'https://<project-ref>.supabase.co (no quotes, no trailing spaces)',
+    hint: 'https://<project-ref>.supabase.co (no quotes, no trailing spaces) — must use the NEXT_PUBLIC_ name',
   },
   {
     name: 'NEXT_PUBLIC_SUPABASE_ANON_KEY',
-    names: ['NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_PUBLISHABLE_KEY'],
+    names: ['NEXT_PUBLIC_SUPABASE_ANON_KEY'],
     normalize: (v) => v.trim(),
     validate: (v) => v.length > 0,
-    hint: 'the publishable key (sb_publishable_...) from your Supabase project — set NEXT_PUBLIC_SUPABASE_ANON_KEY to the same value for the browser bundle',
+    hint: 'your publishable key (sb_publishable_...) under the NEXT_PUBLIC_ name — SUPABASE_PUBLISHABLE_KEY alone will not inline into the browser bundle',
   },
 ];
 

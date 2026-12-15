@@ -13,6 +13,12 @@ function isPublic(pathname: string) {
   if (PUBLIC_PATHS.has(pathname)) return true;
   if (pathname.startsWith('/apply/')) return true;
   if (pathname.startsWith('/_next')) return true;
+  // PWA assets must never be auth-redirected: browsers fetch manifest.json
+  // and the service worker before any session exists, and a 307 to /login
+  // returns HTML where JSON/JS is expected (manifest syntax errors).
+  if (pathname === '/manifest.json' || pathname === '/sw.js') return true;
+  if (/^\/workbox-[^/]+\.js$/.test(pathname)) return true;
+  if (/^\/icon-\d+\.png$/.test(pathname)) return true;
   if (pathname.startsWith('/api/plaid/')) return false; // protected API
   if (pathname.startsWith('/api/xero/')) return false;
   return false;
@@ -79,4 +85,4 @@ export async function middleware(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'] };
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico|manifest.json|sw.js|workbox-[^/]+\\.js|icon-\\d+\\.png|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'] };
